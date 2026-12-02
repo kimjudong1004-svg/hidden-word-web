@@ -94,6 +94,26 @@ function HomeContent() {
     finally { setBusy(false); }
   };
 
+  const analyzeWord = async (wordId) => {
+    if (!pin.trim()) { notify('먼저 진행자 PIN을 입력해 주세요.'); return; }
+    const selected = draft.words.find(item => item.id === wordId);
+    if (!draft.answer.trim()) { notify('숨겨진 정답을 먼저 입력해 주세요.'); return; }
+    if (!selected?.word?.trim()) { notify('제시 단어를 먼저 입력해 주세요.'); return; }
+    setBusy(true);
+    try {
+      const response = await fetch('/api/admin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin, room, state: draft, action: 'analyze', wordId })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'AI 분석에 실패했습니다.');
+      const normalized = safeState(result.state);
+      setDraft(normalized); setGame(normalized);
+      notify(`AI 분석 완료 · 연관성 ${result.analysis.score}%`);
+    } catch (error) { notify(error.message); }
+    finally { setBusy(false); }
+  };
+
   const save = async (next, action = 'save') => {
     if (!pin.trim()) { notify('진행자 PIN을 입력해 주세요.'); return; }
     setBusy(true);
@@ -140,7 +160,7 @@ function HomeContent() {
     {!supabase && <div className="warning">Supabase 환경변수가 아직 설정되지 않았습니다. README의 배포 설정을 먼저 완료해 주세요.</div>}
     <section className="admin-card"><h2>진행자 인증</h2><label>관리자 PIN<input type="password" value={pin} onChange={e => setPin(e.target.value)} placeholder="배포 환경변수 ADMIN_PIN" /></label><p className="hint">PIN은 서버에서 확인하며 브라우저에 저장하지 않습니다.</p><button className="secondary full" disabled={busy} onClick={loadPrivateState}>저장된 게임 불러오기</button></section>
     <section className="admin-card"><div className="card-heading"><h2>라운드 {draft.round} · 문제 설정</h2><span className="pill">{draft.revealed ? '정답 공개 중' : '정답 비공개'}</span></div><label>숨겨진 정답<input value={draft.answer} onChange={e => updateDraft({ answer: e.target.value, revealed: false })} placeholder="예: 가방" /></label><label>화면 안내 문구<input value={draft.message || ''} onChange={e => updateDraft({ message: e.target.value })} /></label><button className="primary full" disabled={busy} onClick={() => save(draft)}>문제 및 힌트 저장</button></section>
-    <section className="admin-card"><div className="card-heading"><h2>AI 제시 단어 / 연관성</h2><button className="small-button" onClick={addWord}>＋ 단어 추가</button></div>{draft.words.map((word, index) => <div className="word-edit" key={word.id}><span className="row-number">{index + 1}</span><input aria-label="제시 단어" value={word.word} onChange={e => updateWord(word.id, { word: e.target.value })} placeholder="제시 단어"/><input className="percent-input" aria-label="연관성 퍼센트" type="number" min="0" max="100" value={word.pct} onChange={e => updateWord(word.id, { pct: e.target.value })}/><span>%</span><button className="icon-button" onClick={() => removeWord(word.id)} aria-label="삭제">×</button></div>)}<button className="primary full" disabled={busy} onClick={() => save(draft)}>힌트 변경 저장</button></section>
+    <section className="admin-card"><div className="card-heading"><h2>AI 제시 단어 / 연관성</h2><button className="small-button" onClick={addWord}>＋ 단어 추가</button></div><p className="hint">제시 단어를 입력한 뒤 AI 분석 버튼을 누르면 정답과의 의미적 연관성을 자동 계산합니다.</p>{draft.words.map((word, index) => <div className="word-edit" key={word.id}><span className="row-number">{index + 1}</span><input aria-label="제시 단어" value={word.word} onChange={e => updateWord(word.id, { word: e.target.value })} placeholder="제시 단어"/><input className="percent-input" aria-label="연관성 퍼센트" type="number" min="0" max="100" value={word.pct} onChange={e => updateWord(word.id, { pct: e.target.value })}/><span>%</span><button className="small-button" disabled={busy} onClick={() => analyzeWord(word.id)}>AI 분석</button><button className="icon-button" onClick={() => removeWord(word.id)} aria-label="삭제">×</button>{word.reason && <small className="hint" style={{gridColumn:'2 / -1'}}>AI 평가: {word.reason}</small>}</div>)}<button className="primary full" disabled={busy} onClick={() => save(draft)}>힌트 변경 저장</button></section>
     <section className="admin-card"><h2>정답 공개</h2><p className="hint">프로젝터에 정답을 공개하거나 다시 숨깁니다.</p><button className={draft.revealed ? 'secondary full' : 'reveal full'} disabled={busy || !draft.answer.trim()} onClick={reveal}>{draft.revealed ? '정답 다시 숨기기' : '정답 공개하기'}</button></section>
     <section className="admin-card"><h2>팀별 점수 관리</h2><p className="hint">획득 점수를 입력하고 누적 버튼을 누르세요.</p>{draft.teams.map((team, i) => <div className="team-edit" key={team.id}><div className="team-label"><input value={team.name} onChange={e => updateTeam(team.id, { name: e.target.value })}/><b>누적 {team.score}점</b></div><label>이번 라운드 획득 점수<input type="number" value={roundPoints[i] ?? '0'} onChange={e => setRoundPoints(old => old.map((v, j) => i === j ? e.target.value : v))}/></label></div>)}<div className="button-row"><button className="secondary" disabled={busy} onClick={() => save(draft)}>팀 이름 저장</button><button className="primary" disabled={busy} onClick={addScores}>점수 누적</button></div></section>
     <section className="admin-card"><h2>라운드 관리</h2><div className="button-row"><button className="primary" disabled={busy} onClick={nextRound}>다음 라운드 시작 →</button><button className="danger" disabled={busy} onClick={resetGame}>전체 초기화</button></div><p className="hint">다음 라운드 시작 시 현재 정답과 팀 점수가 기록됩니다.</p></section>
