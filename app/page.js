@@ -18,10 +18,8 @@ const initialState = {
     { id: 'w5', word: '종이', pct: 48 }
   ],
   teams: [
-    { id: 't1', name: '1팀', score: 0 },
-    { id: 't2', name: '2팀', score: 0 },
-    { id: 't3', name: '3팀', score: 0 },
-    { id: 't4', name: '4팀', score: 0 }
+    { id: 't1', name: '남청년', score: 0 },
+    { id: 't2', name: '여청년', score: 0 }
   ],
   history: [],
   message: 'AI가 제시하는 연관성 힌트를 보고 숨겨진 단어를 맞혀보세요!'
@@ -33,7 +31,10 @@ function safeState(value) {
     ...initialState,
     ...value,
     words: Array.isArray(value.words) ? value.words : initialState.words,
-    teams: Array.isArray(value.teams) ? value.teams : initialState.teams,
+    // 이전 4팀 데이터를 불러오면 2팀 대결로 전환하고 점수는 새로 시작합니다.
+    teams: Array.isArray(value.teams) && value.teams.length === 2
+      ? value.teams
+      : initialState.teams.map(team => ({ ...team })),
     history: Array.isArray(value.history) ? value.history : []
   };
 }
@@ -49,7 +50,7 @@ function HomeContent() {
   const [draft, setDraft] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
-  const [roundPoints, setRoundPoints] = useState(['0', '0', '0', '0']);
+  const [roundPoints, setRoundPoints] = useState(['0', '0']);
   const supabase = useMemo(() => getSupabaseBrowser(), []);
 
   useEffect(() => {
@@ -88,7 +89,7 @@ function HomeContent() {
       const response = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, room, action: 'load' }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '불러오기에 실패했습니다.');
-      if (result.state) { const next = safeState(result.state); setDraft(next); setGame(next); notify('저장된 비공개 게임 정보를 불러왔습니다.'); }
+      if (result.state) { const next = safeState(result.state); setDraft(next); setGame(next); setRoundPoints(['0', '0']); notify('저장된 게임을 불러왔습니다. 남청년·여청년 2팀 점수는 0점으로 전환됐습니다. 팀 이름 저장을 눌러 적용해 주세요.'); }
       else notify('저장된 게임이 없습니다. 새 문제를 입력해 주세요.');
     } catch (error) { notify(error.message); }
     finally { setBusy(false); }
@@ -174,7 +175,7 @@ function HomeContent() {
     <section className="hero"><div className="robot">🤖</div><div><p>{game.message || 'AI가 제시하는 연관성 힌트를 보고'}</p><strong>숨겨진 단어를 맞혀보세요!</strong></div></section>
     <section className="main-grid"><div className="answer-panel"><div className="panel-title">이번 문제의 정답은?</div><div className="answer-cards">{game.revealed ? <div className="answer-reveal">{game.answer || '정답 미입력'}</div> : <><div>?</div><div>?</div><div>?</div></>}</div><div className="answer-caption">{game.revealed ? '정답 공개!' : '팀원들과 함께 정답을 추리해 보세요'}</div></div>
       <div className="hint-panel"><div className="hint-heading"><span>제시 단어</span><span>연관성 %</span></div><div className="hint-list">{game.words.map((word, i) => <div className="hint-row" key={word.id || i}><b>{word.word || ' '}</b><div className="bar-track"><div className="bar-fill" style={{ width: `${Math.max(0, Math.min(100, Number(word.pct) || 0))}%` }}/></div><strong>{Number(word.pct) || 0}%</strong></div>)}</div></div></section>
-    <section className="score-grid">{game.teams.map((team, i) => <div className="score-card" key={team.id} style={{ '--team-color': ['#19a9ff', '#ed37d5', '#ffc400', '#55e52b'][i % 4] }}><div className="score-name">♟ {team.name}</div><div className="score-value">{team.score}</div></div>)}</section>
+    <section className="score-grid">{game.teams.map((team, i) => <div className="score-card" key={team.id} style={{ '--team-color': ['#19a9ff', '#ed37d5'][i % 2] }}><div className="score-name">♟ {team.name}</div><div className="score-value">{team.score}</div></div>)}</section>
     <footer className="projector-footer"><span className={connected ? 'live-dot' : 'live-dot offline'}/>{connected ? 'LIVE · 실시간 연결' : loading ? '연결 중…' : '서버 연결 대기'}<span>ROOM {room}</span></footer>
     {toast && <div className="toast">{toast}</div>}
   </main>;
